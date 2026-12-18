@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Notily</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+    }
+    .wrap {
+      max-width: 820px;
+      margin: 0 auto;
+      display: grid;
+      gap: 20px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 16px;
+    }
+    h1 { margin: 0 0 4px; font-size: 1.6rem; }
+    h2 { margin: 0 0 12px; font-size: 1.15rem; }
+    .row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    input[type="text"] {
+      flex: 1;
+      min-width: 180px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+    }
+    button {
+      padding: 9px 14px;
+      border-radius: 8px;
+      border: none;
+      background: #38bdf8;
+      color: #0f172a;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: #334155;
+      color: #f8fafc;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    ol {
+      margin: 12px 0 0;
+      padding-left: 24px;
+      display: grid;
+      gap: 10px;
+    }
+    li {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .meta {
+      font-size: 0.8rem;
+      color: #94a3b8;
+      margin-bottom: 6px;
+    }
+    audio {
+      width: 100%;
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Notily</h1>
+        <div class="meta">Numbered Text Notes (search by # or text) &amp; Voice Notes (search by # only)</div>
+      </div>
+      <div class="row" style="margin-bottom: 0;">
+        <button id="downloadNotilyBtn" type="button">Download Notily (.HTML)</button>
+        <span id="downloadStatus" class="meta"></span>
+      </div>
+    </header>
+
+    <!-- Text Notes -->
+    <section class="card">
+      <h2>Text Notes</h2>
+      <div class="row">
+        <input id="textNoteInput" type="text" placeholder="Write a text note...">
+        <button id="saveTextBtn" type="button">Save Text Note</button>
+      </div>
+      <div class="row">
+        <input id="textSearchInput" type="text" placeholder="Search text notes by number (e.g. 1) or text...">
+        <button id="clearTextSearchBtn" class="secondary" type="button">Clear</button>
+      </div>
+      <ol id="textNotesList"></ol>
+    </section>
+
+    <!-- Voice Notes -->
+    <section class="card">
+      <h2>Voice Notes</h2>
+      <div class="row">
+        <button id="recordBtn" type="button">Record Voice Note</button>
+        <button id="stopBtn" class="secondary" type="button" disabled="">Stop &amp; Save</button>
+        <span id="voiceStatus" class="meta"></span>
+      </div>
+      <div class="row">
+        <input id="voiceSearchInput" type="text" placeholder="Search voice notes by number only (e.g. 1, 2, 2.)...">
+        <button id="clearVoiceSearchBtn" class="secondary" type="button">Clear</button>
+      </div>
+      <ol id="voiceNotesList"></ol>
+    </section>
+  </div>
+
+  <script>
+    const textNotes = [];
+    const voiceNotes = [];
+
+    const downloadNotilyBtn = document.getElementById('downloadNotilyBtn');
+    const downloadStatus = document.getElementById('downloadStatus');
+
+    const textNoteInput = document.getElementById('textNoteInput');
+    const saveTextBtn = document.getElementById('saveTextBtn');
+    const textSearchInput = document.getElementById('textSearchInput');
+    const clearTextSearchBtn = document.getElementById('clearTextSearchBtn');
+    const textNotesList = document.getElementById('textNotesList');
+
+    const recordBtn = document.getElementById('recordBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const voiceStatus = document.getElementById('voiceStatus');
+    const voiceSearchInput = document.getElementById('voiceSearchInput');
+    const clearVoiceSearchBtn = document.getElementById('clearVoiceSearchBtn');
+    const voiceNotesList = document.getElementById('voiceNotesList');
+
+    downloadNotilyBtn.addEventListener('click', () => {
+      const html = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'notily.html';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadStatus.textContent = 'Downloaded notily.html';
+    });
+
+    function parseNoteNumber(query) {
+      const match = query.trim().match(/^#?(\d+)\.?$/);
+      return match ? Number(match[1]) : null;
+    }
+
+    function renderTextNotes() {
+      const raw = textSearchInput.value.trim().toLowerCase();
+      const targetNum = parseNoteNumber(raw);
+      textNotesList.innerHTML = '';
+
+      textNotes.forEach((item, idx) => {
+        const num = idx + 1;
+        const matchesNum = targetNum !== null && num === targetNum;
+        const matchesText = raw !== '' && item.text.toLowerCase().includes(raw);
+
+        if (raw && !matchesNum && !matchesText) return;
+
+        const li = document.createElement('li');
+        li.value = num;
+        li.innerHTML = `<div class="meta">Note #${num} · ${item.time}</div><div>${escapeHtml(item.text)}</div>`;
+        textNotesList.appendChild(li);
+      });
+    }
+
+    function renderVoiceNotes() {
+      const raw = voiceSearchInput.value.trim();
+      const targetNum = parseNoteNumber(raw);
+      voiceNotesList.innerHTML = '';
+
+      voiceNotes.forEach((item, idx) => {
+        const num = idx + 1;
+        // Voice notes are searchable by number ONLY
+        if (raw !== '' && (targetNum === null || num !== targetNum)) return;
+
+        const li = document.createElement('li');
+        li.value = num;
+
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        meta.textContent = `Voice Note #${num} · ${item.time}`;
+
+        const audio = document.createElement('audio');
+        audio.controls = true;
+        audio.src = item.url;
+
+        li.appendChild(meta);
+        li.appendChild(audio);
+        voiceNotesList.appendChild(li);
+      });
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;');
+    }
+
+    function addTextNote() {
+      const text = textNoteInput.value.trim();
+      if (!text) return;
+      textNotes.push({ text, time: new Date().toLocaleTimeString() });
+      textNoteInput.value = '';
+      textNoteInput.focus();
+      renderTextNotes();
+    }
+
+    saveTextBtn.addEventListener('click', addTextNote);
+    textNoteInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') addTextNote();
+    });
+    textSearchInput.addEventListener('input', renderTextNotes);
+    clearTextSearchBtn.addEventListener('click', () => {
+      textSearchInput.value = '';
+      renderTextNotes();
+    });
+
+    let mediaRecorder = null;
+    let chunks = [];
+    let streamRef = null;
+
+    recordBtn.addEventListener('click', async () => {
+      try {
+        streamRef = await navigator.mediaDevices.getUserMedia({ audio: true });
+        chunks = [];
+        mediaRecorder = new MediaRecorder(streamRef);
+
+        mediaRecorder.addEventListener('dataavailable', (e) => {
+          if (e.data.size > 0) chunks.push(e.data);
+        });
+
+        mediaRecorder.addEventListener('stop', () => {
+          const blob = new Blob(chunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+          const url = URL.createObjectURL(blob);
+          voiceNotes.push({ url, time: new Date().toLocaleTimeString() });
+          voiceStatus.textContent = `Saved Voice Note #${voiceNotes.length}`;
+          renderVoiceNotes();
+
+          streamRef?.getTracks().forEach((t) => t.stop());
+          streamRef = null;
+        });
+
+        mediaRecorder.start();
+        recordBtn.disabled = true;
+        stopBtn.disabled = false;
+        voiceStatus.textContent = 'Recording...';
+      } catch {
+        voiceStatus.textContent = 'Microphone blocked or unavailable.';
+      }
+    });
+
+    stopBtn.addEventListener('click', () => {
+      if (mediaRecorder && mediaRecorder.state === 'recording') {
+        mediaRecorder.stop();
+        recordBtn.disabled = false;
+        stopBtn.disabled = true;
+      }
+    });
+
+    voiceSearchInput.addEventListener('input', renderVoiceNotes);
+    clearVoiceSearchBtn.addEventListener('click', () => {
+      voiceSearchInput.value = '';
+      renderVoiceNotes();
+    });
+  </script>
+
+
+      <script>
+        const source = new EventSource('/livereload');
+        const reload = () => location.reload(true);
+        source.onmessage = reload;
+        source.onerror = () => (source.onopen = reload);
+        console.log('[servor] listening for file changes');
+      </script>
+    </body></html>
